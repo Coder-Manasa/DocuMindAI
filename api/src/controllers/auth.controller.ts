@@ -23,7 +23,14 @@ const generateToken = (userId: string): string => {
     throw new Error("JWT_SECRET is not configured");
   }
 
-  return jwt.sign({ userId }, secret, { expiresIn: "1d" });
+  return jwt.sign(
+  { userId },
+  secret,
+  {
+    algorithm: "HS256",
+    expiresIn: "1d",
+  }
+);
 };
 
 export const signup = async (req: Request, res: Response): Promise<void> => {

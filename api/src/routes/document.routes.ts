@@ -2,6 +2,7 @@
 import { Router } from "express";
 import { authenticateToken } from "../middleware/auth.middleware";
 import { uploadPdf } from "../middleware/upload.middleware";
+import { uploadRateLimiter } from "../middleware/rate-limit.middleware";
 
 import {
   uploadDocument,
@@ -18,12 +19,14 @@ router.get("/", listDocuments);
 
 router.post(
   "/upload",
+  uploadRateLimiter,
   uploadPdf.single("file"),
   uploadDocument
 );
 
 router.put(
   "/:id/replace",
+  uploadRateLimiter,
   uploadPdf.single("file"),
   replaceDocument
 );
