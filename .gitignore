@@ -1,0 +1,38 @@
+﻿# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+.next/
+out/
+build/
+coverage/
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Uploaded documents
+api/uploads/*
+!api/uploads/.gitkeep
+
+# Root uploads, if used
+uploads/*
+!uploads/.gitkeep
+
+# Temporary debugging scripts
+api/src/db-test.ts
+api/src/direct-db-test.ts
+api/src/env-debug.ts
+
+# Logs and operating system files
+*.log
+.DS_Store
+Thumbs.db
+
+# TypeScript build artifacts
+*.tsbuildinfo
+
+# IDE and deployment folders
+.vercel/
