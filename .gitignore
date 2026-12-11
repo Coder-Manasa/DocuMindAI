@@ -36,3 +36,6 @@ Thumbs.db
 
 # IDE and deployment folders
 .vercel/
+
+# Temporary backup files
+*.bak

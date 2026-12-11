@@ -9,14 +9,21 @@ import {
   listDocuments,
   deleteDocument,
   replaceDocument,
+  viewDocument,
 } from "../controllers/document.controller";
 
 const router = Router();
 
+// Protect all document endpoints.
 router.use(authenticateToken);
 
+// List documents.
 router.get("/", listDocuments);
 
+// View a PDF.
+router.get("/:id/view", viewDocument);
+
+// Upload a new PDF.
 router.post(
   "/upload",
   uploadRateLimiter,
@@ -24,6 +31,7 @@ router.post(
   uploadDocument
 );
 
+// Replace an existing PDF.
 router.put(
   "/:id/replace",
   uploadRateLimiter,
@@ -31,6 +39,7 @@ router.put(
   replaceDocument
 );
 
+// Delete a document.
 router.delete("/:id", deleteDocument);
 
 export default router;

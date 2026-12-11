@@ -3,7 +3,6 @@ import { Response } from "express";
 import { randomUUID, createHash } from "crypto";
 import { promises as fs } from "fs";
 import path from "path";
-
 import pool from "../config/database";
 import { AuthRequest } from "../middleware/auth.middleware";
 import { extractPdfContent } from "../services/pdf.service";
@@ -63,7 +62,6 @@ const createChunks = (
   return chunks;
 };
 
-// Shared PDF validation.
 const isValidPdf = (buffer: Buffer): boolean => {
   return (
     buffer.length > 5 &&
@@ -71,7 +69,6 @@ const isValidPdf = (buffer: Buffer): boolean => {
   );
 };
 
-// Generate embeddings for all chunks.
 const embedChunks = async (
   chunks: DocumentChunk[]
 ): Promise<number[][]> => {
@@ -128,7 +125,6 @@ export const uploadDocument = async (
       return;
     }
 
-    // Generate embeddings before saving the document.
     const embeddings = await embedChunks(chunks);
 
     const documentId = randomUUID();
@@ -431,7 +427,6 @@ export const replaceDocument = async (
       return;
     }
 
-    // Generate replacement embeddings before modifying old data.
     const embeddings = await embedChunks(chunks);
 
     const newStoredName = `${randomUUID()}.pdf`;
@@ -479,7 +474,6 @@ export const replaceDocument = async (
 
     const oldStoredName = existingResult.rows[0].stored_name;
 
-    // Remove old chunks and embeddings.
     await client.query(
       `DELETE FROM document_chunks
        WHERE document_id = $1 AND user_id = $2`,
@@ -510,7 +504,6 @@ export const replaceDocument = async (
       ]
     );
 
-    // Store replacement chunks with their fresh embeddings.
     for (let i = 0; i < chunks.length; i++) {
       const chunk = chunks[i];
 
@@ -574,5 +567,98 @@ export const replaceDocument = async (
     });
   } finally {
     client?.release();
+  }
+};
+
+// View a PDF belonging to the authenticated user.
+export const viewDocument = async (
+  req: AuthRequest,
+  res: Response
+): Promise<void> => {
+  const userId = req.userId;
+  const documentId = req.params.id;
+
+  if (!userId) {
+    res.status(401).json({
+      success: false,
+      message: "Authentication required.",
+    });
+    return;
+  }
+
+  if (
+    typeof documentId !== "string" ||
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+      documentId
+    )
+  ) {
+    res.status(400).json({
+      success: false,
+      message: "Invalid document ID.",
+    });
+    return;
+  }
+
+  try {
+    const result = await pool.query(
+      `SELECT stored_name, original_name
+       FROM documents
+       WHERE id = $1 AND user_id = $2`,
+      [documentId, userId]
+    );
+
+    if (result.rows.length === 0) {
+      res.status(404).json({
+        success: false,
+        message: "Document not found.",
+      });
+      return;
+    }
+
+    const { stored_name, original_name } = result.rows[0];
+
+    if (
+      typeof stored_name !== "string" ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.pdf$/i.test(
+        stored_name
+      )
+    ) {
+      res.status(404).json({
+        success: false,
+        message: "Document file not found.",
+      });
+      return;
+    }
+
+    const filePath = path.join(UPLOAD_DIR, stored_name);
+    const fileBuffer = await fs.readFile(filePath);
+
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader(
+      "Content-Disposition",
+      `inline; filename*=UTF-8''${encodeURIComponent(
+        String(original_name)
+      )}`
+    );
+    res.setHeader("Content-Length", fileBuffer.length);
+    res.setHeader("Cache-Control", "private, no-store");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+
+    res.status(200).send(fileBuffer);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      res.status(404).json({
+        success: false,
+        message: "Document file not found.",
+      });
+      return;
+    }
+
+    console.error("Document viewing failed:", error);
+
+    res.status(500).json({
+      success: false,
+      message: "Unable to open the document.",
+    });
   }
 };

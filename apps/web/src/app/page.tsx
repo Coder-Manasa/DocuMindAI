@@ -1,5 +1,7 @@
-
+﻿
 "use client";
+
+import dynamic from "next/dynamic";
 
 import {
   FormEvent,
@@ -42,6 +44,8 @@ import {
   RefreshCw,
 } from "lucide-react";
 
+const PdfViewer = dynamic(() => import("../components/PdfViewer"), { ssr: false });
+
 const API_URL =
   process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
 
@@ -80,6 +84,7 @@ interface ChatMessage {
   role: "user" | "assistant";
   content: string;
   citations?: Citation[];
+  followUpQuestions?: string[];
   created_at: string;
 }
 
@@ -165,6 +170,9 @@ export default function Home() {
 
   const [authLoading, setAuthLoading] = useState(false);
   const [chatLoading, setChatLoading] = useState(false);
+  const [regenerationStyle, setRegenerationStyle] = useState<
+    "detailed" | "simplified" | "professional"
+  >("detailed");
   const [uploadLoading, setUploadLoading] = useState(false);
   const [replacingDocumentId, setReplacingDocumentId] = useState("");
   const [pageLoading, setPageLoading] = useState(true);
@@ -173,6 +181,13 @@ export default function Home() {
   const [notice, setNotice] = useState("");
 
   const [sourcePanel, setSourcePanel] = useState<Citation | null>(null);
+  const [pdfPreviewDocument, setPdfPreviewDocument] =
+  useState<DocumentItem | null>(null);
+  const [pdfPreviewUrl, setPdfPreviewUrl] = useState("");
+  const [pdfPreviewPage, setPdfPreviewPage] = useState(1);
+  const [pdfPreviewLoading, setPdfPreviewLoading] = useState(false);
+  const [pdfSplitRatio, setPdfSplitRatio] = useState(50);
+  const [isPdfResizing, setIsPdfResizing] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [copiedMessageId, setCopiedMessageId] = useState("");
@@ -181,6 +196,7 @@ export default function Home() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const chatLayoutRef = useRef<HTMLDivElement>(null);
 
   const loadDocuments = async (authToken: string) => {
     const result = await apiRequest<{
@@ -342,6 +358,7 @@ export default function Home() {
     setActiveSessionId("");
     setSelectedDocumentId("");
     setSourcePanel(null);
+    closePdfPreview();
     setNotice("");
     setError("");
   };
@@ -511,7 +528,80 @@ export default function Home() {
       );
     }
   };
+    
+  const openPdfPreview = async (
+    documentId: string,
+    pageNumber = 1
+  ) => {
+    if (!token) return;
 
+    const selectedDocument = documents.find(
+      (document) => document.id === documentId
+    );
+
+    if (!selectedDocument) {
+      setError("The referenced document could not be found.");
+      return;
+    }
+
+    // Open the preview immediately so its loading state is visible.
+    setPdfPreviewDocument(selectedDocument);
+    setPdfPreviewPage(Math.max(1, pageNumber));
+    setPdfPreviewUrl("");
+    setPdfPreviewLoading(true);
+    setError("");
+
+    try {
+      const response = await fetch(
+        `${API_URL}/api/documents/${documentId}/view`,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+
+      if (!response.ok) {
+        throw new Error(
+          response.status === 404
+            ? "The PDF file could not be found."
+            : "Unable to open this PDF."
+        );
+      }
+
+      const blob = await response.blob();
+
+      if (blob.type !== "application/pdf") {
+        throw new Error("The server did not return a valid PDF.");
+      }
+
+      const objectUrl = URL.createObjectURL(blob);
+      setPdfPreviewUrl(objectUrl);
+    } catch (err) {
+      setPdfPreviewDocument(null);
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Unable to open PDF."
+      );
+    } finally {
+      setPdfPreviewLoading(false);
+    }
+  };
+
+  const closePdfPreview = () => {
+    setPdfPreviewDocument(null);
+    setPdfPreviewUrl("");
+    setPdfPreviewPage(1);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (pdfPreviewUrl) {
+        URL.revokeObjectURL(pdfPreviewUrl);
+      }
+    };
+  }, [pdfPreviewUrl]);
   const handleNewChat = () => {
     setActiveSessionId("");
     setMessages([]);
@@ -522,6 +612,7 @@ export default function Home() {
     setMobileSidebarOpen(false);
   };
 
+  
   const sendMessage = async (messageText: string) => {
     const trimmedQuestion = messageText.trim();
 
@@ -608,15 +699,63 @@ export default function Home() {
     await sendMessage(question);
   };
 
-  const handleRegenerate = async () => {
+  const handleRegenerate = async (style: "detailed" | "simplified" | "professional") => {
+    if (!token || !activeSessionId || chatLoading) return;
+
     const lastUserMessage = [...messages]
       .reverse()
       .find((message) => message.role === "user");
 
-    if (lastUserMessage) {
-      await sendMessage(lastUserMessage.content);
+    const lastAssistantMessage = [...messages]
+      .reverse()
+      .find((message) => message.role === "assistant");
+
+    if (!lastUserMessage) return;
+
+    setError("");
+    setNotice("");
+    setChatLoading(true);
+
+    try {
+      const result = await apiRequest<{
+        success: boolean;
+        sessionId: string;
+        assistantMessage: ChatMessage;
+      }>("/api/chat", token, {
+        method: "POST",
+        body: JSON.stringify({
+          message: lastUserMessage.content,
+          sessionId: activeSessionId,
+          documentId: selectedDocumentId || undefined,
+          regenerate: true,
+          regenerationStyle: style,
+        }),
+      });
+
+      setMessages((current) => {
+        if (!lastAssistantMessage) {
+          return [...current, result.assistantMessage];
+        }
+
+        return current.map((message) =>
+          message.id === lastAssistantMessage.id
+            ? result.assistantMessage
+            : message
+        );
+      });
+
+      await loadSessions(token);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Unable to regenerate the response."
+      );
+    } finally {
+      setChatLoading(false);
     }
   };
+
 
   const handleCopy = async (message: ChatMessage) => {
     try {
@@ -681,7 +820,7 @@ export default function Home() {
 
             <p>
               Your PDFs hold the answers. Start a conversation,
-              explore the details, and find what matters — with
+              explore the details, and find what matters â€” with
               evidence you can trace back to the page.
             </p>
 
@@ -689,7 +828,7 @@ export default function Home() {
               <div className="auth-preview-top">
                 <div className="auth-preview-dot" />
                 <span>DOCUMENT CHAT</span>
-                <span className="preview-live">● LIVE</span>
+                <span className="preview-live">â— LIVE</span>
               </div>
               <div className="preview-question">
                 What are the main findings in this report?
@@ -705,7 +844,7 @@ export default function Home() {
                     supported by the data in the document.
                   </p>
                   <span className="preview-citation">
-                    <FileText size={11} /> Source 1 · Page 04
+                    <FileText size={11} /> Source 1 Â· Page 04
                   </span>
                 </div>
               </div>
@@ -928,8 +1067,14 @@ export default function Home() {
         >
           <Plus size={17} />
           <span>New conversation</span>
-          <span className="new-chat-shortcut">⌘ K</span>
+          <span className="new-chat-shortcut">âŒ˜ K</span>
         </button>
+
+        <a href="/documents" className="sidebar-nav-link">
+          <FileText size={17} />
+          <span>Manage documents</span>
+          <ArrowUpRight size={14} />
+        </a>
 
         <div className="sidebar-section library-section">
           <div className="sidebar-section-heading">
@@ -998,13 +1143,22 @@ export default function Home() {
                       <small>
                         {formatFileSize(document.file_size)}
                         {document.version > 1
-                          ? ` · v${document.version}`
+                          ? ` Â· v${document.version}`
                           : ""}
                       </small>
                     </span>
                   </button>
 
                   <div className="document-actions">
+                    <button
+                  type="button"
+                  className="document-menu-button"
+                  title="Preview PDF"
+                  aria-label={`Preview ${document.original_name}`}
+                  onClick={() => void openPdfPreview(document.id)}
+                >
+                  <Eye size={15} />
+                </button>
                     <label
                       htmlFor={`replace-document-${document.id}`}
                       className="document-menu-button document-replace-button"
@@ -1263,8 +1417,8 @@ export default function Home() {
                 <div className="welcome-icon">
                   <BookOpen size={27} strokeWidth={1.5} />
                 </div>
-                <span className="welcome-sparkle sparkle-one">✳</span>
-                <span className="welcome-sparkle sparkle-two">✧</span>
+                <span className="welcome-sparkle sparkle-one">âœ³</span>
+                <span className="welcome-sparkle sparkle-two">âœ§</span>
               </div>
 
               <span className="section-kicker">
@@ -1292,7 +1446,7 @@ export default function Home() {
               </button>
 
               <span className="upload-note">
-                PDF files only <span>·</span> Maximum size 10 MB
+                PDF files only <span>Â·</span> Maximum size 10 MB
               </span>
 
               <div className="welcome-benefits">
@@ -1311,7 +1465,19 @@ export default function Home() {
               </div>
             </div>
           ) : (
-            <div className="chat-layout">
+            <div
+                ref={chatLayoutRef}
+                className={`chat-layout ${pdfPreviewDocument ? "chat-layout-pdf-open" : ""}`}
+                style={pdfPreviewDocument ? { display: "grid", gridTemplateColumns: `minmax(0, ${pdfSplitRatio}fr) 8px minmax(0, ${100 - pdfSplitRatio}fr)` } : undefined}
+                onPointerMove={(event) => {
+                  if (!isPdfResizing || !chatLayoutRef.current) return;
+                  const bounds = chatLayoutRef.current.getBoundingClientRect();
+                  const ratio = ((event.clientX - bounds.left) / bounds.width) * 100;
+                  setPdfSplitRatio(Math.min(70, Math.max(30, ratio)));
+                }}
+                onPointerUp={() => setIsPdfResizing(false)}
+                onPointerCancel={() => setIsPdfResizing(false)}
+              >
               <div className="chat-main">
                 {messages.length === 0 ? (
                   <div className="chat-empty-state">
@@ -1405,6 +1571,33 @@ export default function Home() {
                               message.content
                             )}
                           </div>
+                          
+                          {message.role === "assistant" &&
+                            message.followUpQuestions &&
+                            message.followUpQuestions.length > 0 && (
+                              <div className="follow-up-section">
+                                <div className="follow-up-heading">
+                                  <Sparkles size={14} />
+                                  <span>CONTINUE EXPLORING</span>
+                                </div>
+
+                                <div className="follow-up-list">
+                                  {message.followUpQuestions.map(
+                                    (followUp, index) => (
+                                      <button
+                                        key={`${message.id}-followup-${index}`}
+                                        className="follow-up-chip"
+                                        onClick={() => void sendMessage(followUp)}
+                                        disabled={chatLoading}
+                                      >
+                                        <span>{followUp}</span>
+                                        <ArrowUpRight size={14} />
+                                      </button>
+                                    )
+                                  )}
+                                </div>
+                              </div>
+                            )}
 
                           {message.role === "assistant" &&
                             message.citations &&
@@ -1426,10 +1619,14 @@ export default function Home() {
                                       <button
                                         className="citation-chip"
                                         key={`${citation.chunkId}-${citation.sourceId}`}
-                                        onClick={() =>
-                                          setSourcePanel(citation)
-                                        }
-                                        title={`${citation.documentName} · Page ${citation.pageNumber}`}
+                                        onClick={() => {
+                                          setSourcePanel(citation);
+                                          void openPdfPreview(
+                                            citation.documentId,
+                                            citation.pageNumber
+                                          );
+                                        }}
+                                        title={`${citation.documentName} Â· Page ${citation.pageNumber}`}
                                       >
                                         <span className="citation-number">
                                           {index + 1}
@@ -1468,8 +1665,27 @@ export default function Home() {
                               </button>
                               {messages[messages.length - 1]?.id ===
                                 message.id && (
+                                <>
+                                <select
+                                  className="regeneration-style-select"
+                                  value={regenerationStyle}
+                                  onChange={(event) =>
+                                    setRegenerationStyle(
+                                      event.target.value as
+                                        | "detailed"
+                                        | "simplified"
+                                        | "professional"
+                                    )
+                                  }
+                                  disabled={chatLoading}
+                                  aria-label="Response regeneration style"
+                                >
+                                  <option value="detailed">Detailed</option>
+                                  <option value="simplified">Simplified</option>
+                                  <option value="professional">Professional</option>
+                                </select>
                                 <button
-                                  onClick={() => void handleRegenerate()}
+                                  onClick={() => void handleRegenerate(regenerationStyle)}
                                   disabled={chatLoading}
                                   title="Regenerate response"
                                   aria-label="Regenerate response"
@@ -1477,6 +1693,7 @@ export default function Home() {
                                   <Sparkles size={14} />
                                   <span>Try again</span>
                                 </button>
+                                </>
                               )}
                             </div>
                           )}
@@ -1552,7 +1769,7 @@ export default function Home() {
                             ? "Chatting with selected PDF"
                             : "Grounded in your uploaded files"}
                         </span>
-                        <span className="composer-separator">·</span>
+                        <span className="composer-separator">Â·</span>
                         <span>Shift + Enter for new line</span>
                       </div>
 
@@ -1574,7 +1791,59 @@ export default function Home() {
                 </div>
               </div>
 
-              {sourcePanel && (
+              {pdfPreviewDocument && (
+                <>
+                  <div
+                    className="pdf-splitter"
+                    role="separator"
+                    aria-label="Resize chat and PDF panels"
+                    aria-orientation="vertical"
+                    tabIndex={0}
+                    onPointerDown={(event) => {
+                      event.preventDefault();
+                      setIsPdfResizing(true);
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.key === "ArrowLeft") {
+                        setPdfSplitRatio((ratio) => Math.max(30, ratio - 5));
+                      }
+                      if (event.key === "ArrowRight") {
+                        setPdfSplitRatio((ratio) => Math.min(70, ratio + 5));
+                      }
+                    }}
+                  />
+                  <div className="pdf-split-pane">
+                    <div className="pdf-split-pane-topbar">
+                      <span>DOCUMENT PREVIEW</span>
+                      <button type="button" onClick={closePdfPreview} aria-label="Close PDF preview">
+                        <X size={16} />
+                        Close
+                      </button>
+                    </div>
+                    {pdfPreviewUrl ? (
+                      <PdfViewer
+                        fileUrl={pdfPreviewUrl}
+                        documentName={pdfPreviewDocument.original_name}
+                        page={pdfPreviewPage}
+                        onPageChange={setPdfPreviewPage}
+                        onAskSelection={(text) => {
+                          setQuestion(
+                            `Explain this excerpt from "${pdfPreviewDocument.original_name}":\n\n"${text}"`
+                          );
+                        }}
+                      />
+                    ) : (
+                      <div className="pdf-viewer-message">
+                        <span className="loading-spinner" />
+                        Loading PDF document...
+                      </div>
+                    )}
+                  </div>
+                </>
+              )}
+
+
+              {!pdfPreviewDocument && sourcePanel && (
                 <aside className="source-panel">
                   <div className="source-panel-header">
                     <div>
@@ -1637,7 +1906,6 @@ export default function Home() {
           <span>Think clearly. Find answers.</span>
         </footer>
       </section>
-
       {dragging && (
         <div className="drag-overlay">
           <div className="drag-overlay-card">
@@ -1652,3 +1920,8 @@ export default function Home() {
     </main>
   );
 }
+
+
+
+
+

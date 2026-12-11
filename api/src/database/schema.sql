@@ -61,6 +61,7 @@ CREATE TABLE IF NOT EXISTS chat_messages (
     role VARCHAR(20) NOT NULL CHECK (role IN ('user', 'assistant')),
     content TEXT NOT NULL,
     citations JSONB NOT NULL DEFAULT '[]'::jsonb,
+    follow_up_questions JSONB NOT NULL DEFAULT '[]'::jsonb,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     FOREIGN KEY (user_id, session_id)
         REFERENCES chat_sessions(user_id, id) ON DELETE CASCADE
