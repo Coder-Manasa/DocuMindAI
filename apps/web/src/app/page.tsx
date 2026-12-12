@@ -568,9 +568,18 @@ export default function Home() {
             : "Unable to open this PDF."
         );
       }
-
       const blob = await response.blob();
+      const signature = new TextDecoder().decode(
+        await blob.slice(0, 5).arrayBuffer()
+      );
 
+      console.log("PDF DEBUG:", JSON.stringify({
+        status: response.status,
+        contentType: response.headers.get("content-type"),
+        blobType: blob.type,
+        blobSize: blob.size,
+        signature,
+      }, null, 2));
       if (blob.type !== "application/pdf") {
         throw new Error("The server did not return a valid PDF.");
       }
