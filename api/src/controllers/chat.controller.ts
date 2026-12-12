@@ -16,7 +16,9 @@ const chatRequestSchema = z.object({
   sessionId: z.string().uuid().optional(),
   documentId: z.string().uuid().optional(),
   regenerate: z.boolean().optional().default(false),
-  regenerationStyle: z.enum(["detailed", "simplified", "professional"]).optional(),
+  regenerationStyle: z
+    .enum(["detailed", "simplified", "professional"])
+    .optional(),
 });
 
 const uuidSchema = z.string().uuid();
@@ -97,7 +99,13 @@ export const sendMessage = async (
     return;
   }
 
-  const { message, sessionId, documentId, regenerate, regenerationStyle } = validation.data;
+  const {
+    message,
+    sessionId,
+    documentId,
+    regenerate,
+    regenerationStyle,
+  } = validation.data;
 
   if (regenerate && !sessionId) {
     res.status(400).json({
@@ -110,7 +118,6 @@ export const sendMessage = async (
   try {
     let finalMessage = message;
     let history: ChatHistoryItem[] = [];
-    let previousAssistantId: string | null = null;
 
     if (sessionId) {
       const sessionResult = await pool.query(
@@ -168,19 +175,6 @@ export const sendMessage = async (
         role: row.role as "user" | "assistant",
         content: row.content as string,
       }));
-
-      const assistantResult = await pool.query(
-        `SELECT id
-         FROM chat_messages
-         WHERE session_id = $1
-           AND user_id = $2
-           AND role = 'assistant'
-         ORDER BY created_at DESC
-         LIMIT 1`,
-        [sessionId, userId]
-      );
-
-      previousAssistantId = assistantResult.rows[0]?.id ?? null;
     } else if (sessionId) {
       const historyResult = await pool.query(
         `SELECT role, content
@@ -251,62 +245,33 @@ export const sendMessage = async (
       const citations = JSON.stringify(getCitationData(sources));
       const followUps = JSON.stringify(answerResult.followUpQuestions ?? []);
 
-      let assistantMessageResult;
-
-      if (regenerate && previousAssistantId) {
-        assistantMessageResult = await client.query(
-          `UPDATE chat_messages
-           SET content = $1,
-               citations = $2::jsonb,
-               follow_up_questions = $3::jsonb,
-               created_at = NOW()
-           WHERE id = $4
-             AND session_id = $5
-             AND user_id = $6
-             AND role = 'assistant'
-           RETURNING
-             id,
-             role,
-             content,
-             citations,
-             follow_up_questions AS "followUpQuestions",
-             created_at`,
-          [
-            answerResult.answer,
-            citations,
-            followUps,
-            previousAssistantId,
-            finalSessionId,
-            userId,
-          ]
-        );
-      } else {
-        assistantMessageResult = await client.query(
-          `INSERT INTO chat_messages (
-            session_id,
-            user_id,
-            role,
-            content,
-            citations,
-            follow_up_questions
-          )
-          VALUES ($1, $2, 'assistant', $3, $4::jsonb, $5::jsonb)
-          RETURNING
-            id,
-            role,
-            content,
-            citations,
-            follow_up_questions AS "followUpQuestions",
-            created_at`,
-          [
-            finalSessionId,
-            userId,
-            answerResult.answer,
-            citations,
-            followUps,
-          ]
-        );
-      }
+      // Always insert a new assistant message.
+      // Previous answers and their citations remain unchanged.
+      const assistantMessageResult = await client.query(
+        `INSERT INTO chat_messages (
+          session_id,
+          user_id,
+          role,
+          content,
+          citations,
+          follow_up_questions
+        )
+        VALUES ($1, $2, 'assistant', $3, $4::jsonb, $5::jsonb)
+        RETURNING
+          id,
+          role,
+          content,
+          citations,
+          follow_up_questions AS "followUpQuestions",
+          created_at`,
+        [
+          finalSessionId,
+          userId,
+          answerResult.answer,
+          citations,
+          followUps,
+        ]
+      );
 
       await client.query("COMMIT");
 
@@ -439,4 +404,3 @@ export const getChatMessages = async (
     });
   }
 };
-

@@ -699,62 +699,54 @@ export default function Home() {
     await sendMessage(question);
   };
 
-  const handleRegenerate = async (style: "detailed" | "simplified" | "professional") => {
-    if (!token || !activeSessionId || chatLoading) return;
+  
+const handleRegenerate = async (
+  style: "detailed" | "simplified" | "professional"
+) => {
+  if (!token || !activeSessionId || chatLoading) return;
 
-    const lastUserMessage = [...messages]
-      .reverse()
-      .find((message) => message.role === "user");
+  const lastUserMessage = [...messages]
+    .reverse()
+    .find((message) => message.role === "user");
 
-    const lastAssistantMessage = [...messages]
-      .reverse()
-      .find((message) => message.role === "assistant");
+  if (!lastUserMessage) return;
 
-    if (!lastUserMessage) return;
+  setError("");
+  setNotice("");
+  setChatLoading(true);
 
-    setError("");
-    setNotice("");
-    setChatLoading(true);
+  try {
+    const result = await apiRequest<{
+      success: boolean;
+      sessionId: string;
+      assistantMessage: ChatMessage;
+    }>("/api/chat", token, {
+      method: "POST",
+      body: JSON.stringify({
+        message: lastUserMessage.content,
+        sessionId: activeSessionId,
+        documentId: selectedDocumentId || undefined,
+        regenerate: true,
+        regenerationStyle: style,
+      }),
+    });
 
-    try {
-      const result = await apiRequest<{
-        success: boolean;
-        sessionId: string;
-        assistantMessage: ChatMessage;
-      }>("/api/chat", token, {
-        method: "POST",
-        body: JSON.stringify({
-          message: lastUserMessage.content,
-          sessionId: activeSessionId,
-          documentId: selectedDocumentId || undefined,
-          regenerate: true,
-          regenerationStyle: style,
-        }),
-      });
+    setMessages((current) => [
+      ...current,
+      result.assistantMessage,
+    ]);
 
-      setMessages((current) => {
-        if (!lastAssistantMessage) {
-          return [...current, result.assistantMessage];
-        }
-
-        return current.map((message) =>
-          message.id === lastAssistantMessage.id
-            ? result.assistantMessage
-            : message
-        );
-      });
-
-      await loadSessions(token);
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Unable to regenerate the response."
-      );
-    } finally {
-      setChatLoading(false);
-    }
-  };
+    await loadSessions(token);
+  } catch (err) {
+    setError(
+      err instanceof Error
+        ? err.message
+        : "Unable to regenerate the response."
+    );
+  } finally {
+    setChatLoading(false);
+  }
+};
 
 
   const handleCopy = async (message: ChatMessage) => {
