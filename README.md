@@ -1,38 +1,65 @@
 # DocuMind AI — Chat With Your Documents
 
-DocuMind AI is a document question-answering application that allows users to upload PDF documents and ask questions about their contents using Retrieval-Augmented Generation (RAG).
+DocuMind AI is an AI-powered document question-answering application that allows users to upload PDF documents and ask questions about their contents using **Retrieval-Augmented Generation (RAG)**.
 
 The application extracts document content, divides it into smaller chunks, generates vector embeddings, and retrieves relevant passages to provide context-aware answers with page-level citations.
 
-## Screenshots
+The goal is to make information stored in lengthy documents easier to find, understand, and verify.
 
-<!-- Add your actual application screenshots to docs/screenshots/ using these filenames. -->
+---
 
-### Main workspace
+## Application Screenshots
+
+### 1. Authentication — Login and Sign Up
+
+Users can create an account and securely access their personal document workspace.
+
+![DocuMind AI Login](docs/screenshots/login.png)
+
+### 2. Main Dashboard
+
+The main workspace provides access to document-based conversations, chat history, and document selection.
+
 ![DocuMind AI Dashboard](docs/screenshots/dashboard.png)
 
-### Document management
-![Document Management](docs/screenshots/documents.png)
+### 3. Document Management
 
-### PDF viewer
-![PDF Viewer](docs/screenshots/pdf-viewer.png)
+Users can upload, search, manage, replace, and delete their PDF documents.
 
-### AI document chat
-![AI Chat](docs/screenshots/chat.png)
+![DocuMind AI Document Management](docs/screenshots/documents.png)
 
-### Source citations
-![Source Citations](docs/screenshots/citations.png)
+### 4. PDF Viewer
+
+The integrated PDF viewer allows users to read documents, navigate between pages, and inspect document content.
+
+![DocuMind AI PDF Viewer](docs/screenshots/pdf-viewer.png)
+
+### 5. AI-Powered Document Chat
+
+Users can ask natural-language questions about their uploaded documents and receive context-aware responses.
+
+![DocuMind AI Chat](docs/screenshots/chat.png)
+
+### 6. Source Citations
+
+AI responses include page-level source references. Users can navigate to the cited page in the PDF viewer to verify the information against the original document.
+
+![DocuMind AI Source Citations](docs/screenshots/citations.png)
+
+---
 
 ## Features
 
-### Authentication and user privacy
+### Authentication and User Privacy
+
 - User registration and login.
 - Password hashing using bcrypt.
 - JWT-based authentication.
 - User-specific document and chat access.
 - Database relationships enforce ownership between users, documents, and chat sessions.
 
-### Document management
+### Document Management
+
 - Upload PDF documents.
 - Extract PDF text and available table content.
 - Split extracted content into smaller chunks.
@@ -41,9 +68,11 @@ The application extracts document content, divides it into smaller chunks, gener
 - Replace existing document versions.
 - Delete documents and their associated records.
 - Maintain document ownership and version information.
+- Search, sort, and filter documents.
 
-### AI-powered document chat
-- Ask questions about uploaded documents.
+### AI-Powered Document Chat
+
+- Ask natural-language questions about uploaded documents.
 - Retrieve relevant document chunks using vector similarity.
 - Generate responses using Google's Gemini API.
 - Display page-level citations alongside answers.
@@ -52,13 +81,25 @@ The application extracts document content, divides it into smaller chunks, gener
 - Support Markdown-formatted responses.
 - Regenerate responses using different response styles.
 
-### Interface
+### PDF Viewing
+
+- Integrated PDF preview.
+- Previous and next page navigation.
+- Page number controls.
+- Zoom controls.
+- Text selection for asking questions about document excerpts.
+- Citation-based navigation to source pages.
+
+### User Interface
+
 - Next.js and Tailwind CSS frontend.
 - Document selection and management.
 - Chat history and document-based conversations.
-- PDF preview and page navigation.
-- Source panel and citation navigation.
 - Responsive workspace layout.
+- Custom document-selection dropdown.
+- Dedicated document management page.
+
+---
 
 ## Technology Stack
 
@@ -71,20 +112,24 @@ The application extracts document content, divides it into smaller chunks, gener
 | AI | Google Gemini API |
 | Embeddings | Gemini embedding model, 768 dimensions |
 | Authentication | JWT, bcrypt |
-| PDF processing | pdf-parse |
+| PDF Processing | pdf-parse |
 | Validation | Zod |
 | Icons | Lucide React |
 | Infrastructure | Docker Compose |
 
+---
+
 ## Architecture
 
-The application has three main components:
+The application consists of three main components:
 
-1. **Frontend (`apps/web`)** — Provides authentication, document upload and management, chat, PDF viewing, and citation display.
+1. **Frontend (`apps/web`)** — Handles authentication, document upload and management, chat, PDF viewing, and citation display.
 2. **Backend (`api`)** — Handles authentication, PDF processing, document management, retrieval, and AI-generated responses.
 3. **Database** — Stores users, documents, document chunks, vector embeddings, chat sessions, and messages.
 
-### RAG workflow
+### RAG Workflow
+
+The application uses Retrieval-Augmented Generation to answer questions using relevant information retrieved from uploaded documents.
 
 1. A user uploads a PDF.
 2. The backend extracts its available text and table content.
@@ -94,8 +139,11 @@ The application has three main components:
 6. When a user asks a question, the backend generates an embedding for the query.
 7. Relevant chunks are retrieved using vector similarity search, scoped to the authenticated user's documents.
 8. Retrieved content is provided as context to Gemini.
-9. The generated response is returned with available page-level citations.
-10. The conversation is stored in the user's chat session.
+9. Gemini generates a response based on the retrieved context.
+10. The response is returned with available page-level citations.
+11. The conversation is stored in the user's chat session.
+
+---
 
 ## Project Structure
 
@@ -125,20 +173,30 @@ DocuMindAI/
 │
 ├── docs/
 │   └── screenshots/
+│       ├── login.png
+│       ├── dashboard.png
+│       ├── documents.png
+│       ├── pdf-viewer.png
+│       ├── chat.png
+│       └── citations.png
 │
 ├── docker-compose.yml
 └── README.md
 ```
 
+---
+
 ## Getting Started
 
 ### Prerequisites
+
+Install the following:
 
 - Node.js and npm.
 - Docker Desktop.
 - A Google Gemini API key.
 
-### 1. Clone the repository
+### 1. Clone the Repository
 
 ```bash
 git clone https://github.com/Coder-Manasa/DocuMindAI.git
@@ -160,7 +218,7 @@ The database is configured with:
 
 The Docker Compose configuration uses a persistent volume for database storage.
 
-### 3. Initialize the database schema
+### 3. Initialize the Database Schema
 
 From the project root, run:
 
@@ -170,9 +228,9 @@ Get-Content -Raw .\api\src\database\schema.sql | docker compose exec -T db psql 
 
 This creates the required tables, relationships, indexes, and vector extension.
 
-### 4. Configure the backend
+### 4. Configure the Backend
 
-Create `api/.env`:
+Create an `api/.env` file:
 
 ```env
 PORT=5000
@@ -186,7 +244,7 @@ MAX_FILE_SIZE_MB=10
 
 Replace the placeholder values with your own configuration. The database password must match the password configured in `docker-compose.yml`.
 
-### 5. Install and start the backend
+### 5. Install and Start the Backend
 
 Open a terminal:
 
@@ -204,15 +262,15 @@ Health check:
 
 `http://localhost:5000/health`
 
-### 6. Configure the frontend
+### 6. Configure the Frontend
 
-Create `apps/web/.env.local`:
+Create an `apps/web/.env.local` file:
 
 ```env
 NEXT_PUBLIC_API_URL=http://localhost:5000
 ```
 
-### 7. Install and start the frontend
+### 7. Install and Start the Frontend
 
 Open another terminal:
 
@@ -222,11 +280,13 @@ npm install
 npm run dev
 ```
 
-Open:
+Open the application:
 
 `http://localhost:3000`
 
 Both the database and backend must be running before using the frontend.
+
+---
 
 ## Database Design
 
@@ -244,27 +304,35 @@ The `document_chunks` table stores 768-dimensional vector embeddings. An HNSW in
 
 Foreign keys and cascading deletes help maintain relationships between users, documents, chunks, and conversations.
 
+---
+
 ## Engineering Decisions
 
-### PostgreSQL with pgvector
+### 1. PostgreSQL with pgvector
 
 Using PostgreSQL with pgvector keeps application data and vector embeddings in one database. This reduces infrastructure complexity and supports relational ownership constraints alongside semantic retrieval.
 
-### Chunk-based retrieval
+### 2. Chunk-Based Retrieval
 
 Documents are divided into smaller chunks rather than being sent to the language model in their entirety. This helps retrieve relevant context and reduces unnecessary prompt content.
 
-### Page-level citations
+### 3. Page-Level Citations
 
 Page information is retained during document processing so retrieved content can be associated with its source page. Users can navigate to cited pages and verify answers against the original document.
 
-### User-scoped retrieval
+### 4. User-Scoped Retrieval
 
 Document retrieval is restricted to the authenticated user's data. Database relationships also enforce ownership between documents and their chunks, and between users and their chat sessions.
 
-### Version replacement
+### 5. Document Version Replacement
 
-Document replacement is handled as a separate operation so updated content can be processed and associated with the document's version information.
+Document replacement is handled as a separate operation so updated content can be processed and associated with document version information.
+
+### 6. Separate Frontend and Backend
+
+Keeping the Next.js frontend and Express backend separate provides a clear division of responsibilities and makes the application easier to maintain and extend.
+
+---
 
 ## Trade-offs and Limitations
 
@@ -277,6 +345,8 @@ Document replacement is handled as a separate operation so updated content can b
 - Production deployment would require additional monitoring, rate limiting, hardened CORS configuration, and operational safeguards.
 - Automated evaluation of retrieval quality and answer faithfulness is a future improvement.
 
+---
+
 ## Security Considerations
 
 - Passwords are hashed before storage.
@@ -288,21 +358,25 @@ Document replacement is handled as a separate operation so updated content can b
 
 The development configuration is intended for local use. Production deployment should additionally include stricter CORS rules, rate limiting, upload validation, secure secret management, and a review of file-storage permissions.
 
+---
+
 ## AI Development Setup
 
 This project was developed with AI-assisted coding tools.
 
-**Tool used:** [Replace with the AI tool(s) you actually used.]
+**AI tools used:** Document the actual AI tools used during development.
 
-**Main prompts and instructions:** Add the actual prompts or project-specific AI instructions used during development. Include them in this repository using a `CLAUDE.md`, `.cursor/rules/`, or `docs/ai-development.md` file as appropriate.
+**Development prompts and instructions:** Add the actual prompts or project-specific AI instructions used during development. These can be included in a `CLAUDE.md`, `.cursor/rules/`, or `docs/ai-development.md` file.
 
-### Example of an AI mistake caught during development
+### Example of an AI Mistake Caught During Development
 
-[Document one real example of an incorrect AI-generated suggestion, how you tested or reviewed it, and how you corrected it. Do not include an invented example.]
+Document one real example of an incorrect AI-generated suggestion, how it was identified through code review or testing, and how it was corrected.
+
+---
 
 ## Running Production Builds
 
-Backend:
+### Backend
 
 ```bash
 cd api
@@ -311,7 +385,7 @@ npm run build
 npm start
 ```
 
-Frontend:
+### Frontend
 
 ```bash
 cd apps/web
@@ -320,12 +394,25 @@ npm run build
 npm start
 ```
 
+---
+
+## Future Improvements
+
+- OCR support for scanned PDFs.
+- More advanced table and complex-layout extraction.
+- Automated RAG evaluation and answer faithfulness testing.
+- Streaming AI responses.
+- Improved retrieval and ranking strategies.
+- Production deployment hardening and monitoring.
+
+---
+
 ## Project Status
 
 DocuMind AI was developed as a take-home assignment focused on building a document-based RAG application with authentication, PDF processing, semantic retrieval, citations, and document management.
 
-Further improvements can include OCR, more advanced table extraction, automated RAG evaluation, streaming responses, and production deployment hardening.
+The project demonstrates a full-stack implementation of a document question-answering workflow using TypeScript, Next.js, Express, PostgreSQL, pgvector, and Gemini.
 
 ## Repository
 
-[https://github.com/Coder-Manasa/DocuMindAI](https://github.com/Coder-Manasa/DocuMindAI)
+[GitHub — DocuMind AI](https://github.com/Coder-Manasa/DocuMindAI)
