@@ -10,7 +10,7 @@ export const storePdf = async (name: string, buffer: Buffer): Promise<string> =>
   return name;
 };
 export const deleteStoredPdf = async (name: string): Promise<void> => {
-  if (name.startsWith("https://")) { await del(name, { access: "private" }); return; }
+  if (name.startsWith("https://")) { await del(name); return; }
   await fs.unlink(path.join(UPLOAD_DIR, path.basename(name))).catch((e) => {
     if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
   });
