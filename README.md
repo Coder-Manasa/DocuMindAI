@@ -416,3 +416,45 @@ The project demonstrates a full-stack implementation of a document question-answ
 ## Repository
 
 [GitHub — DocuMind AI](https://github.com/Coder-Manasa/DocuMindAI)
+
+
+## Production Deployment (Vercel + Neon + Private Blob)
+
+The repository includes a Vercel Services configuration. It deploys the Next.js frontend from `apps/web/` and the Express API from `api/` on one deployment domain. Requests under `/api/*` and `/health` are routed to Express; all other paths are routed to Next.js. The frontend uses same-origin API paths, so a separate production API URL and cross-service binding are not required.
+
+### 1. Create the production PostgreSQL database
+
+1. Create a Neon project at [neon.tech](https://neon.tech).
+2. Choose a region close to the Vercel deployment region.
+3. Copy the pooled connection string from Neon (the hostname contains `-pooler`) and keep SSL enabled (Neon's connection string normally includes `sslmode=require`).
+4. Run the existing schema in `api/src/database/schema.sql` against the new Neon database. It enables `pgvector` and creates the application's existing users, documents, chunks, chat, and vector index tables. Verify the extension is available in the selected Neon plan/region before proceeding.
+
+Do not use the local Docker connection string in production. Do not run the schema against a database containing important data unless you have a backup and have reviewed the SQL first.
+
+### 2. Create private PDF storage
+
+In the Vercel project, open **Storage → Create Database/Store → Blob**, choose **Private** access, and connect the store to this Vercel project. The connection adds Blob credentials for the project. Keep the store private: uploaded PDFs are served through the authenticated Express endpoint after it checks the document owner. Never change the store to public and never expose the Blob token in a `NEXT_PUBLIC_*` variable.
+
+### 3. Configure Vercel environment variables
+
+Add these to **Project Settings → Environment Variables** for Production and Preview as appropriate:
+
+| Variable | Service | Value |
+|---|---|---|
+| `DATABASE_URL` | API | Neon pooled PostgreSQL connection string |
+| `JWT_SECRET` | API | New long random secret (at least 32 random bytes) |
+| `GEMINI_API_KEY` | API | Google AI Studio Gemini API key |
+| `BLOB_READ_WRITE_TOKEN` | API | Added by connecting the private Blob store; prefer Vercel's OIDC integration when offered |
+| `NODE_ENV` | API | `production` |
+
+The Blob SDK can use Vercel OIDC credentials automatically when the store is connected. Do not paste credentials into source files or commit an `.env` file. `NEXT_PUBLIC_API_URL` is intentionally not needed for this same-domain deployment.
+
+### 4. Deploy
+
+Import this repository into Vercel with the repository root set to the repository root (not `apps/web` or `api`). Keep the root `vercel.json` configuration. Vercel should detect the two services and build them separately. Deploy the `deploy/vercel-production` branch as a Preview first, verify `/health`, sign up, upload a PDF, open it, ask a question, replace it, and delete it. Only merge/deploy to the production branch after these checks pass.
+
+### 5. Local development
+
+Local development continues to use the filesystem and Docker PostgreSQL. Keep `api/.env` and `apps/web/.env.local` local and untracked. The frontend's empty default API base makes browser requests same-origin on Vercel while preserving the explicit `http://localhost:5000` override in `apps/web/.env.local`.
+
+**Important:** files previously uploaded to the local `api/uploads` directory are not automatically copied into Vercel Blob. Existing production records with local-only file names need a one-time migration before moving that data to this deployment. New uploads on Vercel are stored in private Blob.
