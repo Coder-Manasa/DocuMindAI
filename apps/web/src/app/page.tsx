@@ -47,7 +47,7 @@ import {
 const PdfViewer = dynamic(() => import("../components/PdfViewer"), { ssr: false });
 
 const API_URL =
-  process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
+  process.env.NEXT_PUBLIC_API_URL || "";
 
 interface User {
   id: string;
