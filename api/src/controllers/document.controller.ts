@@ -1,14 +1,12 @@
 
 import { Response } from "express";
 import { randomUUID, createHash } from "crypto";
-import { promises as fs } from "fs";
-import path from "path";
+import { deleteStoredPdf, readStoredPdf, storePdf } from "../services/document-storage.service";
 import pool from "../config/database";
 import { AuthRequest } from "../middleware/auth.middleware";
 import { extractPdfContent } from "../services/pdf.service";
 import { generateEmbeddings } from "../services/embedding.service";
 
-const UPLOAD_DIR = path.resolve(__dirname, "../../uploads");
 const CHUNK_SIZE = 1000;
 const CHUNK_OVERLAP = 150;
 
@@ -110,7 +108,7 @@ export const uploadDocument = async (
     return;
   }
 
-  let storedPath: string | null = null;
+  let storedName: string | null = null;
   let client;
 
   try {
@@ -128,7 +126,7 @@ export const uploadDocument = async (
     const embeddings = await embedChunks(chunks);
 
     const documentId = randomUUID();
-    const storedName = `${documentId}.pdf`;
+    const storedFileName = `${documentId}.pdf`;
 
     const checksum = createHash("sha256")
       .update(file.buffer)
@@ -138,13 +136,8 @@ export const uploadDocument = async (
       .replace(/[\\/]/g, "_")
       .slice(0, 255);
 
-    await fs.mkdir(UPLOAD_DIR, { recursive: true });
-
-    storedPath = path.join(UPLOAD_DIR, storedName);
-
-    await fs.writeFile(storedPath, file.buffer, {
-      flag: "wx",
-    });
+    const uploadedStoredName = await storePdf(storedFileName, file.buffer);
+    storedName = uploadedStoredName;
 
     client = await pool.connect();
 
@@ -168,7 +161,7 @@ export const uploadDocument = async (
           documentId,
           userId,
           originalName,
-          storedName,
+          uploadedStoredName,
           "application/pdf",
           file.size,
           checksum,
@@ -216,9 +209,7 @@ export const uploadDocument = async (
       throw error;
     }
   } catch (error) {
-    if (storedPath) {
-      await fs.unlink(storedPath).catch(() => undefined);
-    }
+    if (storedName) await deleteStoredPdf(storedName).catch((e) => console.error("PDF cleanup failed:", e));
 
     console.error("Document upload failed:", error);
 
@@ -332,21 +323,7 @@ export const deleteDocument = async (
 
     await client.query("COMMIT");
 
-    const storedName = result.rows[0].stored_name;
-    const storedPath = path.join(
-      UPLOAD_DIR,
-      path.basename(storedName)
-    );
-
-    try {
-      await fs.unlink(storedPath);
-    } catch (fileError) {
-      const errorCode = (fileError as NodeJS.ErrnoException).code;
-
-      if (errorCode !== "ENOENT") {
-        console.error("Uploaded file cleanup failed:", fileError);
-      }
-    }
+    await deleteStoredPdf(result.rows[0].stored_name).catch((e) => console.error("PDF cleanup failed:", e));
 
     res.status(200).json({
       success: true,
@@ -412,7 +389,7 @@ export const replaceDocument = async (
     return;
   }
 
-  let newFilePath: string | null = null;
+  let newStoredName: string | null = null;
   let client;
 
   try {
@@ -429,7 +406,7 @@ export const replaceDocument = async (
 
     const embeddings = await embedChunks(chunks);
 
-    const newStoredName = `${randomUUID()}.pdf`;
+    const newStoredFileName = `${randomUUID()}.pdf`;
 
     const checksum = createHash("sha256")
       .update(file.buffer)
@@ -439,13 +416,8 @@ export const replaceDocument = async (
       .replace(/[\\/]/g, "_")
       .slice(0, 255);
 
-    await fs.mkdir(UPLOAD_DIR, { recursive: true });
-
-    newFilePath = path.join(UPLOAD_DIR, newStoredName);
-
-    await fs.writeFile(newFilePath, file.buffer, {
-      flag: "wx",
-    });
+    const uploadedStoredName = await storePdf(newStoredFileName, file.buffer);
+    newStoredName = uploadedStoredName;
 
     client = await pool.connect();
 
@@ -462,8 +434,8 @@ export const replaceDocument = async (
     if (existingResult.rows.length === 0) {
       await client.query("ROLLBACK");
 
-      await fs.unlink(newFilePath).catch(() => undefined);
-      newFilePath = null;
+      await deleteStoredPdf(uploadedStoredName).catch(() => undefined);
+      newStoredName = null;
 
       res.status(404).json({
         success: false,
@@ -494,7 +466,7 @@ export const replaceDocument = async (
        RETURNING id, original_name, file_size, version, status, updated_at`,
       [
         originalName,
-        newStoredName,
+        uploadedStoredName,
         "application/pdf",
         file.size,
         checksum,
@@ -530,18 +502,8 @@ export const replaceDocument = async (
 
     await client.query("COMMIT");
 
-    newFilePath = null;
-
-    const oldFilePath = path.join(
-      UPLOAD_DIR,
-      path.basename(oldStoredName)
-    );
-
-    await fs.unlink(oldFilePath).catch((error) => {
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
-        console.error("Old document file cleanup failed:", error);
-      }
-    });
+    newStoredName = null;
+    await deleteStoredPdf(oldStoredName).catch((e) => console.error("Old PDF cleanup failed:", e));
 
     res.status(200).json({
       success: true,
@@ -555,9 +517,7 @@ export const replaceDocument = async (
   } catch (error) {
     await client?.query("ROLLBACK").catch(() => undefined);
 
-    if (newFilePath) {
-      await fs.unlink(newFilePath).catch(() => undefined);
-    }
+    if (newStoredName) await deleteStoredPdf(newStoredName).catch((e) => console.error("Replacement PDF cleanup failed:", e));
 
     console.error("Document replacement failed:", error);
 
@@ -630,8 +590,11 @@ export const viewDocument = async (
       return;
     }
 
-    const filePath = path.join(UPLOAD_DIR, stored_name);
-    const fileBuffer = await fs.readFile(filePath);
+    const fileBuffer = await readStoredPdf(stored_name);
+    if (!fileBuffer) {
+      res.status(404).json({ success: false, message: "Document file not found." });
+      return;
+    }
 
     res.setHeader("Content-Type", "application/pdf");
     res.setHeader(
