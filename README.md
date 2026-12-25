@@ -444,10 +444,11 @@ Add these to **Project Settings → Environment Variables** for Production and P
 | `DATABASE_URL` | API | Neon pooled PostgreSQL connection string |
 | `JWT_SECRET` | API | New long random secret (at least 32 random bytes) |
 | `GEMINI_API_KEY` | API | Google AI Studio Gemini API key |
+| `CLIENT_ORIGIN` | API | Your Vercel deployment origin, e.g. `https://your-project.vercel.app` |
 | `BLOB_READ_WRITE_TOKEN` | API | Added by connecting the private Blob store; prefer Vercel's OIDC integration when offered |
 | `NODE_ENV` | API | `production` |
 
-The Blob SDK can use Vercel OIDC credentials automatically when the store is connected. Do not paste credentials into source files or commit an `.env` file. `NEXT_PUBLIC_API_URL` is intentionally not needed for this same-domain deployment.
+The Blob SDK can use Vercel OIDC credentials automatically when the store is connected. Do not paste credentials into source files or commit an `.env` file. `NEXT_PUBLIC_API_URL` is intentionally not needed for this same-domain deployment; leave it unset. `CLIENT_ORIGIN` should be set to your Vercel origin (without a trailing slash).
 
 ### 4. Deploy
 
