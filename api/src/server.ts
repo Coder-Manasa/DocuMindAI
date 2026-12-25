@@ -30,31 +30,33 @@ app.use(
 
 app.use(express.json({ limit: "1mb" }));
 app.use(express.urlencoded({ extended: true, limit: "1mb" }));
+let databaseReady: Promise<void> | undefined;
+app.use((_req, _res, next) => {
+  databaseReady ??= connectDatabase();
+  void databaseReady.then(() => next(), (error) => {
+    databaseReady = undefined;
+    next(error);
+  });
+});
 
 app.use("/api/auth", authRoutes);
 app.use("/api/auth/profile", profileRoutes);
 app.use("/api/documents", documentRoutes);
 app.use("/api/chat", chatRoutes);
 
-app.get("/health", (_req, res) => {
+const healthHandler = (_req: express.Request, res: express.Response) => {
   res.status(200).json({
     success: true,
     message: "DocuMind API is running",
     timestamp: new Date().toISOString(),
   });
-});
-
-const startServer = async (): Promise<void> => {
-  try {
-    await connectDatabase();
-
-    app.listen(PORT, () => {
-      console.log(`DocuMind API running at http://localhost:${PORT}`);
-    });
-  } catch (error) {
-    console.error("Failed to start server:", error);
-    process.exit(1);
-  }
 };
 
-void startServer();
+app.get("/health", healthHandler);
+app.get("/api/health", healthHandler);
+
+const startServer = (): void => {
+  app.listen(PORT, () => console.log(`DocuMind API running at http://localhost:${PORT}`));
+};
+if (process.env.VERCEL !== "1") startServer();
+export default app;
