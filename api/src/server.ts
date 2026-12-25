@@ -44,13 +44,16 @@ app.use("/api/auth/profile", profileRoutes);
 app.use("/api/documents", documentRoutes);
 app.use("/api/chat", chatRoutes);
 
-app.get("/health", (_req, res) => {
+const healthHandler = (_req: express.Request, res: express.Response) => {
   res.status(200).json({
     success: true,
     message: "DocuMind API is running",
     timestamp: new Date().toISOString(),
   });
-});
+};
+
+app.get("/health", healthHandler);
+app.get("/api/health", healthHandler);
 
 const startServer = (): void => {
   app.listen(PORT, () => console.log(`DocuMind API running at http://localhost:${PORT}`));
